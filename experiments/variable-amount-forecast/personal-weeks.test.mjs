@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateWeeks } from './evaluate-personal-weeks.mjs';
+import { commonDates, evaluateWeeks } from './evaluate-personal-weeks.mjs';
+import { paceGroup } from './evaluate-week-reinforcements.mjs';
 import { forecastWeeks, recentReference, variability } from './personal-weeks.mjs';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9,
@@ -57,4 +58,44 @@ test('missing future outcomes give paired bounds and cannot influence the fitted
   const [known] = done.comparisons['neighbor-base'].deltaRps;
   assert.ok(lo <= known && known <= hi);
   assert.throws(() => evaluateWeeks([h], 84, 84, 180), /calendar/);
+});
+
+test('weekly-only examples can reach the origin without teaching a 14-day arrival', () => {
+  const history = Array(28).fill(30);
+  const compare = days => forecastWeeks(days, 600, { compareReinforcements: true });
+  assert.equal(compare(history).weekBlocks, 15);
+  history[15] = null;
+  const fit = compare(history);
+  assert.equal(fit.blocks, 0);
+  assert.ok(fit.weekBlocks > 0);
+  assert.deepEqual(fit.separated.cdf, fit.neighbor.cdf);
+  assert.deepEqual(fit.combined.cdf, fit.recent.cdf);
+  assert.deepEqual(fit.anchored, fit.recent);
+  assert.equal(compare(Array(14).fill(0)).reason, 'NO_OBSERVED_AMOUNT');
+});
+
+test('when no training examples exist each candidate uses its own weekly anchor', () => {
+  const history = Array.from({ length: 42 }, (_, i) => i % 7 === 0 ? null : i > 20 ? 120 : 0);
+  const fit = forecastWeeks(history, 600, { compareReinforcements: true });
+  assert.equal(fit.weekBlocks, 0);
+  assert.notEqual(fit.recent.minutes, fit.base.minutes);
+  assert.deepEqual(fit.combined, fit.recent);
+  assert.deepEqual(fit.separated, fit.base);
+});
+
+test('pace groups use observed minutes, explicit zero and minimum coverage in both windows', () => {
+  const before = Array(28).fill(60);
+  assert.equal(paceGroup([...before, ...Array(14).fill(45)]), 'slower');
+  assert.equal(paceGroup([...before, ...Array(14).fill(75)]), 'faster');
+  assert.equal(paceGroup([...before, ...Array(7).fill(0), ...Array(7).fill(120)]), 'stable');
+  assert.equal(paceGroup([...before, ...Array(5).fill(null), ...Array(9).fill(45)]), 'insufficient');
+  assert.equal(paceGroup([...Array(28).fill(0), ...Array(14).fill(60)]), 'insufficient');
+});
+
+test('paired P80 counts use individual dates, explicit non-issuance and possible arrivals', () => {
+  const row = (a, b, arrivals) => ({ forecast: { a: { cdf: a }, b: { cdf: b } }, arrivals });
+  const rows = [row([0.8, 1], [0, 1], [1, 2]), row([0, 0.8], [0, 0], [1]),
+    row([0, 0], [0, 0.8], [2]), row([0, 0], [0, 0], [3])];
+  assert.deepEqual(commonDates(rows, 'a', 'b'), { both: 1, referenceOnly: 1, modelOnly: 1, neither: 1,
+    referenceHits: [0, 1], modelHits: [1, 1] });
 });
