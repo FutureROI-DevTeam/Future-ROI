@@ -40,7 +40,7 @@ function issuedDay(row, name, level) {
   return fixed && Object.hasOwn(fixed, key) ? fixed[key] : quantileDay(row.curves[name], level);
 }
 
-function coverage(rows, name, level, onePerPerson) {
+export function coverage(rows, name, level, onePerPerson) {
   const people = new Set(), hits = [0, 0], at = [], before = [];
   for (const row of rows) {
     const cdf = row.curves[name], q = issuedDay(row, name, level);
@@ -80,7 +80,7 @@ function sharedP80(rows) {
 
 // All origins of the same person have already been averaged into one pair.
 // Endpoints use identical participant draws. The interval is conditional on the chosen calendar.
-function bootstrap(pairs) {
+export function bootstrap(pairs) {
   if (pairs.length < 2) return null;
   const lower = [], upper = [];
   let seed = 3521202;
