@@ -30,7 +30,7 @@ export function forecastSlowdown(history) {
     fallback: !recentFit.curves };
 }
 
-function scheduledOrigins(length, periods) {
+export function scheduledOrigins(length, periods) {
   const origins = [];
   let previousEnd = 0;
   for (const [start, end] of periods ?? [[0, length]]) {

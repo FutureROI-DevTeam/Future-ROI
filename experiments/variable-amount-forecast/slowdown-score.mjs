@@ -9,7 +9,7 @@ const rate = (n, total) => total ? n / total : null;
 const deadline = (row, name) => quantileDay(row.curves[name], 0.8);
 
 // Keep unrounded participant means for threshold checks and participant resampling.
-function byPerson(rows, measure) {
+export function byPerson(rows, measure) {
   const people = new Map();
   for (const row of rows) {
     const [lo, hi] = measure(row);
@@ -91,6 +91,10 @@ export function summarizeSlowdown(rows, includeBlend = false) {
     models.push('blend');
     for (const other of ['all', 'recent', 'switched']) comparisons.push(['blend', other]);
   }
+  return summarizeForecasts(rows, models, comparisons);
+}
+
+export function summarizeForecasts(rows, models, comparisons) {
   const origins = new Map();
   for (const { person, origin } of rows) {
     if (person == null || !Number.isInteger(origin) || origin < 1) throw new Error('Expected a person and origin');

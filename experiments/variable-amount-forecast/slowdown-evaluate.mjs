@@ -55,7 +55,7 @@ export function evaluateSlowdown(diaries, onlyOrigin, periods) {
 }
 
 // Latent paths and missingness draws are shared across mechanisms to isolate the effect of persistence.
-function simulate(scenario) {
+export function syntheticSlowdownDiaries(scenario, origin = 56) {
   let seed = 3521203;
   const draw = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -63,8 +63,8 @@ function simulate(scenario) {
   };
   const diaries = new Map();
   for (let person = 0; person < 512; person++) {
-    const days = Array.from({ length: 70 }, (_, d) => {
-      const slow = scenario !== 'stable' && d >= 42 && (scenario !== 'rebound' || d < 56);
+    const days = Array.from({ length: origin + 14 }, (_, d) => {
+      const slow = scenario !== 'stable' && d >= origin - 14 && (scenario !== 'rebound' || d < origin);
       const active = draw() < (slow ? .35 : .8);
       const amount = [30, 90, 180][Math.floor(draw() * 3)];
       const hidden = draw() < (active ? .1 : .4);
@@ -72,14 +72,15 @@ function simulate(scenario) {
     });
     diaries.set(person, days);
   }
-  return evaluateSlowdown(diaries, 56);
+  return diaries;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [source, path] = process.argv.slice(2);
   let result;
   if (source === 'synthetic' && !path) {
-    result = Object.fromEntries(['stable', 'persistent', 'rebound', 'incomplete'].map(s => [s, simulate(s)]));
+    result = Object.fromEntries(['stable', 'persistent', 'rebound', 'incomplete'].map(s =>
+      [s, evaluateSlowdown(syntheticSlowdownDiaries(s), 56)]));
   } else if (source === 'liborius' && path) {
     result = Object.fromEntries(['unknownMorningOnly', 'recordedHoursOnly'].map(policy =>
       [policy, evaluateSlowdown(readRelease(source, path, policy).diaries)]));
