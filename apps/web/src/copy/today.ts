@@ -57,6 +57,8 @@ export const todayCopy = {
   /** total は総量を単位付きで書いたもの（例「50時間」）。 */
   outlookTitle: (total: string) => `${total}に届くのは？`,
   recordedTitle: '今日は記録済みです',
+  /** 今日の記録を保存した直後だけ、設定量と比べて出す一言（#355、P-28）。 */
+  pace: { ahead: '素晴らしいペース！！', steady: 'その調子！', behind: 'もうすこし頑張ろう！' } as const,
   recordedDone: 'やった',
   recordedRest: '休んだ',
   changeRecord: '記録を変更',

@@ -244,6 +244,11 @@ body:has(.fr-page--today) { background: #eef3f5; }
   gap: 16px;
   background: url('./assets/dawn-ridge.png') center bottom / 100% auto no-repeat, linear-gradient(var(--dawn-sky-top), var(--dawn-sky-bottom));
 }
+/* 保存後の一言（#355、デザインA案）。見出しの直下に寄せる。色は空の上端（--dawn-sky-top）でも4.5:1以上になる濃さにする */
+.fr-page--today .fr-recorded__pace { margin: -12px 0 0; font-size: 16px; font-weight: 700; line-height: 1.5; }
+.fr-page--today .fr-recorded__pace--ahead { color: #2f6b3b; }
+.fr-page--today .fr-recorded__pace--steady { color: #245a76; }
+.fr-page--today .fr-recorded__pace--behind { color: var(--fr-warn); }
 .fr-page--today .fr-achieved .fr-today__summary { color: var(--fr-ink); }
 .fr-page--today .fr-chart-box { min-width: 0; }
 .fr-page--today .fr-today__detail { font-size: 13px; color: var(--fr-ink-2); }

@@ -35,6 +35,7 @@ import { useSaveLog } from '../logs/useSaveLog.ts';
 import { showYesterdayPrompt } from './yesterday-later.ts';
 import { YesterdayCorrection } from '../logs/YesterdayCorrection.tsx';
 import { editLocks, isCurrentToday, yesterdayRecord } from '../logs/record-log.ts';
+import { savedPaceFrom, visiblePace, type SavedPace } from './pace-message.ts';
 import '../../ui/tokens.css';
 import '../../ui/page.css';
 import './today.css';
@@ -119,11 +120,14 @@ function TodayScreen({ goalId, notBefore }: { goalId: string; notBefore: number 
     setTodayEditDate(undefined);
     setRecordDraft(null);
   };
+  // この画面で今日の記録を保存した後だけ出す一言（#355）。画面を離れる（作り直す）と消える。
+  const [savedPace, setSavedPace] = useState<SavedPace | null>(null);
   const todaySaver = useSaveLog(goalId, {
     context: snapshot?.goal ?? acceptedGoal,
-    onSaved: () => {
+    onSaved: (saved, vars) => {
       focusAfterSave.current = true;
       resetTodayEdit();
+      setSavedPace(savedPaceFrom(saved, vars.expectedGoalSettingsRevision, queryClient.getQueryData<Goal>(goalKeys.detail(goalId))));
     },
     localDate: todayEditDate ?? snapshot?.today.today ?? acceptedGoal?.today,
     // 再描画前のクリックでも、QueryClient に到着済みの API 日付を検査する
@@ -401,6 +405,7 @@ function TodayScreen({ goalId, notBefore }: { goalId: string; notBefore: number 
                   changing={changing}
                   changeDisabled={!!yesterdayEdit}
                   onChange={startTodayChange}
+                  pace={visiblePace(savedPace, snapshot.today.todayLog, snapshot.today.today, snapshot.goal.goalSettingsRevision)}
                   preview={preview}
                 />
               </ForecastBoundary>

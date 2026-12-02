@@ -238,6 +238,10 @@ TodayのP80計算範囲の文言（[#154](https://github.com/jogi-hack-2026-team
 10月12日の追加は[未保存試算とsnapshot固定](../apps/web/src/features/logs/draft-preview.ts) → [試算表示](../apps/web/src/features/today/DraftProgressPreview.tsx)、[共通足跡の集計](../apps/web/src/features/goals/footprint.ts) → [日付選択UI](../apps/web/src/features/goals/GoalFootprint.tsx) → [一覧で既存全件履歴を取得](../apps/web/src/features/goals/GoalListPage.tsx)、[小さい進捗率の表示](../apps/web/src/copy/progress.ts)で追う。[足跡境界回帰](../apps/web/tests/footprint.test.mjs)は未確認・timezone・訂正・削除・重複・日付境界を検査する。新規API・保存先・量の合算は設けない。
 
 
+## 今日の記録後のペースの一言（#355）
+
+[Product P-28](product-spec.md#p-28-今日の記録後のペースの一言355)・[R-07](product-spec.md#requirementsmvp)の例外 → [判定と表示条件](../apps/web/src/features/today/pace-message.ts)（`paceOf`・`savedPaceFrom`・`visiblePace`） → [保存hookが保存結果を渡す](../apps/web/src/features/logs/useSaveLog.ts)（`onSaved`） → [画面にいる間だけ保持](../apps/web/src/features/today/TodayPage.tsx)（`savedPace`） → [受け渡し](../apps/web/src/features/today/TodayContent.tsx) → [見出し下の表示](../apps/web/src/features/today/RecordedSummary.tsx)・[色](../apps/web/src/features/today/today-dawn.css)・[文言](../apps/web/src/copy/today.ts)（`todayCopy.pace`）で追う。境界（設定量±1・ちょうど・休んだ）、保存時と同じ設定版だけを基準にする条件、別端末・日付変更・前日分では出さない条件は[pace-message.test.mjs](../apps/web/tests/pace-message.test.mjs)。予測・API・DBは変更しない。
+
 ## Goal詳細のローカル改善（#319）
 
 [P-25](product-spec.md#p-25-goal詳細と過去記録のローカル改善319)と[D-33](architecture.md#d-33-過去記録の編集と履歴版319ローカル検証)を、[logs/routes.ts](../apps/api/src/logs/routes.ts)・[store.ts](../apps/api/src/logs/store.ts)・[0009 migration](../apps/api/migrations/0009_record_history_revision.sql)へ接続する。表示の履歴版・内容照合は[snapshot.ts](../apps/web/src/features/today/snapshot.ts)、日付編集は[HistoryPage](../apps/web/src/features/history/HistoryPage.tsx) → [HistoryEditor](../apps/web/src/features/history/HistoryEditor.tsx)、グラフは[ProgressSummary](../apps/web/src/features/today/ProgressSummary.tsx) → [history-model](../apps/web/src/features/history/history-model.ts)、全Goalの月送りは[GoalFootprint](../apps/web/src/features/goals/GoalFootprint.tsx)が担う。

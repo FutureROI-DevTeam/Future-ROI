@@ -1,6 +1,6 @@
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import type { Goal, GoalR11, Log, TodayR11 } from '@contracts';
+import type { Goal, GoalR11, Log, LogSaveResult, TodayR11 } from '@contracts';
 import { goalKeys, goalsHttp } from '../../api/goals-http.ts';
 import { todayHttp, todayKeys } from '../../api/today-http.ts';
 import { getPrivateEpoch, privateDataReady, usePrivateEpoch } from '../../api/session-cache.ts';
@@ -45,7 +45,8 @@ export function rebaseSave(vars: SaveVars, latest: RecordContext): SaveVars | nu
 }
 
 export function useSaveLog(goalId: string, { onSaved, localDate, canSaveDate, isStaleDate, context }: {
-  onSaved?: () => void;
+  /** 保存が確定し、再取得を待った後に呼ぶ。保存した記録（サーバーの応答）と、押した時点の保存内容を渡す。 */
+  onSaved?: (saved: LogSaveResult, vars: SaveVars) => void;
   localDate?: string | undefined;
   canSaveDate?: (date: string) => boolean;
   /** 古い日付だと分かっている。省略時は送れない日付をすべて古いとみなす。API の今日がまだ分からない間は false にできる。 */
@@ -167,7 +168,7 @@ export function useSaveLog(goalId: string, { onSaved, localDate, canSaveDate, is
         const confirmed = confirmedSaveFeedback(before, after, saved);
         setFeedback(confirmed ? { ...confirmed, sequence: ++feedbackSequence } : null);
       }
-      onSaved?.();
+      onSaved?.(saved, vars);
     },
     onError: () => {
       setLatest(null);
