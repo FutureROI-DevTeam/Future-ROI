@@ -23,6 +23,8 @@ export type SavedPace = {
   localDate: string;
   status: Log['status'];
   amount: Log['amount'];
+  /** 判定に使った設定量の設定版。設定が変わったら、古い基準の一言を出し続けない。 */
+  goalSettingsRevision: number;
   pace: Pace;
 };
 
@@ -39,12 +41,22 @@ export function savedPaceFrom(
   if (!latestGoal || latestGoal.goalSettingsRevision !== savedSettingsRevision) {
     return null;
   }
-  return { localDate: saved.localDate, status: saved.status, amount: saved.amount, pace: paceOf(saved, latestGoal.sessionAmount) };
+  return {
+    localDate: saved.localDate,
+    status: saved.status,
+    amount: saved.amount,
+    goalSettingsRevision: latestGoal.goalSettingsRevision,
+    pace: paceOf(saved, latestGoal.sessionAmount),
+  };
 }
 
-/** いま表示している今日の記録、この画面で保存したものと同じときだけ一言を出す（別端末・別タブの変更に付け替えない）。 */
-export function visiblePace(saved: SavedPace | null, todayLog: Log | null, today: string): Pace | null {
-  if (!saved || !todayLog || saved.localDate !== today || todayLog.localDate !== today) {
+/**
+ * いま表示している今日の記録が、この画面で保存したものと同じで、設定版も判定時と同じときだけ一言を出す。
+ * 別端末・別タブで記録や設定量が変わったら付け替えずに消す（保存通知が設定版の変更で消えるのと同じ扱い）。
+ */
+export function visiblePace(saved: SavedPace | null, todayLog: Log | null, today: string, goalSettingsRevision: number): Pace | null {
+  if (!saved || !todayLog || saved.localDate !== today || todayLog.localDate !== today
+    || saved.goalSettingsRevision !== goalSettingsRevision) {
     return null;
   }
   return todayLog.status === saved.status && todayLog.amount === saved.amount ? saved.pace : null;

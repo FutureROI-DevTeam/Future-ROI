@@ -405,7 +405,7 @@ function TodayScreen({ goalId, notBefore }: { goalId: string; notBefore: number 
                   changing={changing}
                   changeDisabled={!!yesterdayEdit}
                   onChange={startTodayChange}
-                  pace={visiblePace(savedPace, snapshot.today.todayLog, snapshot.today.today)}
+                  pace={visiblePace(savedPace, snapshot.today.todayLog, snapshot.today.today, snapshot.goal.goalSettingsRevision)}
                   preview={preview}
                 />
               </ForecastBoundary>

@@ -25,7 +25,7 @@ test('一言の文言は依頼どおりの3種類', () => {
 test('保存時と同じ設定版のGoalの設定量だけを基準にする', () => {
   const rec = { localDate: '2026-12-02', status: 'DONE', amount: 40 };
   assert.deepEqual(savedPaceFrom(rec, 3, { goalSettingsRevision: 3, sessionAmount: 30 }),
-    { localDate: '2026-12-02', status: 'DONE', amount: 40, pace: 'ahead' });
+    { localDate: '2026-12-02', status: 'DONE', amount: 40, goalSettingsRevision: 3, pace: 'ahead' });
   assert.equal(savedPaceFrom(rec, 3, { goalSettingsRevision: 4, sessionAmount: 50 }), null,
     '保存と再取得の間に設定量が変わったら、新しい設定量で判定しない');
   assert.equal(savedPaceFrom(rec, 3, undefined), null, 'Goalを取得できていなければ出さない');
@@ -33,14 +33,15 @@ test('保存時と同じ設定版のGoalの設定量だけを基準にする', (
 
 const today = '2026-12-02';
 const log = (status, amount, localDate = today) => ({ goalId: 'g', localDate, status, amount });
-const saved = { localDate: today, status: 'DONE', amount: 40, pace: 'ahead' };
+const saved = { localDate: today, status: 'DONE', amount: 40, goalSettingsRevision: 3, pace: 'ahead' };
 
 test('この画面で保存した今日の記録が表示中のときだけ一言を出す', () => {
-  assert.equal(visiblePace(saved, log('DONE', 40), today), 'ahead');
-  assert.equal(visiblePace(null, log('DONE', 40), today), null, '保存していない（再読み込み後・再訪問）は出さない');
-  assert.equal(visiblePace(saved, null, today), null, '今日が未記録なら出さない');
-  assert.equal(visiblePace(saved, log('DONE', 30), today), null, '別端末・別タブで量が変わったら付け替えない');
-  assert.equal(visiblePace(saved, log('SKIPPED', null), today), null, '状態が変わったら付け替えない');
-  assert.equal(visiblePace(saved, log('DONE', 40, '2026-12-03'), '2026-12-03'), null, '日付が変わったら出さない');
-  assert.equal(visiblePace({ ...saved, localDate: '2026-12-01' }, log('DONE', 40), today), null, '前日分（記録する日）の保存では出さない');
+  assert.equal(visiblePace(saved, log('DONE', 40), today, 3), 'ahead');
+  assert.equal(visiblePace(null, log('DONE', 40), today, 3), null, '保存していない（再読み込み後・再訪問）は出さない');
+  assert.equal(visiblePace(saved, null, today, 3), null, '今日が未記録なら出さない');
+  assert.equal(visiblePace(saved, log('DONE', 30), today, 3), null, '別端末・別タブで量が変わったら付け替えない');
+  assert.equal(visiblePace(saved, log('SKIPPED', null), today, 3), null, '状態が変わったら付け替えない');
+  assert.equal(visiblePace(saved, log('DONE', 40, '2026-12-03'), '2026-12-03', 3), null, '日付が変わったら出さない');
+  assert.equal(visiblePace({ ...saved, localDate: '2026-12-01' }, log('DONE', 40), today, 3), null, '前日分（記録する日）の保存では出さない');
+  assert.equal(visiblePace(saved, log('DONE', 40), today, 4), null, '保存後に別タブで設定量が変わったら、古い基準の一言を出し続けない');
 });
