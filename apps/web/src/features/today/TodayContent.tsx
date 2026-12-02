@@ -12,6 +12,7 @@ import { CompletionBrief, CompletionDetails, OutlookPanel } from './OutlookPanel
 import { ProgressDetails, ProgressSummary } from './ProgressSummary.tsx';
 import { AchievedFacts, AchievedPanel, ChangeHeader, RecordedSummary, TodayRecordLine } from './RecordedSummary.tsx';
 import { toForecastView } from './forecast-view.ts';
+import type { Pace } from './pace-message.ts';
 
 /** 整合した snapshot を描画する。取得・保存・編集状態は TodayPage が所有する。 */
 export function TodayContent({
@@ -24,6 +25,7 @@ export function TodayContent({
   onChange,
   preview = null,
   feedback = null,
+  pace = null,
 }: {
   area: 'primary' | 'details' | 'history';
   goal: Goal;
@@ -36,6 +38,8 @@ export function TodayContent({
   onChange: () => void;
   preview?: DraftProgress | null;
   feedback?: SaveFeedback | null;
+  /** 今日の記録をこの画面で保存した後の一言（#355）。記録済みの上部だけに出す。 */
+  pace?: Pace | null;
 }) {
   // Boundary 内で変換・検査し、失敗しても記録の2択を残す。出所・plan は API の値を使う。
   const view = toForecastView(today.prediction, goal.unit, {
@@ -118,6 +122,7 @@ export function TodayContent({
             <RecordedSummary
               todayLog={today.todayLog}
               fmt={fmt}
+              pace={pace}
               onChange={onChange}
               changeDisabled={changeDisabled}
             />

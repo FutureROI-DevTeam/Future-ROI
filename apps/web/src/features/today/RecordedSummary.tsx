@@ -8,20 +8,29 @@ import { todayCopy } from '../../copy/today.ts';
 import { Link } from '@tanstack/react-router';
 import { fullDate, longDate, parseLocalDate, shortDate } from '../../copy/date.ts';
 import { choiceFromLog, describeChoice } from '../logs/record-log.ts';
+import type { Pace } from './pace-message.ts';
 
 /** 記録済みの日は中心指標を出さず、記録内容と選び直す入口を出す（R-07・#79）。 */
-export function RecordedSummary({ todayLog, fmt, onChange, changeDisabled = false }: {
+export function RecordedSummary({ todayLog, fmt, onChange, changeDisabled = false, pace = null }: {
   todayLog: Log;
   fmt: AmountFormat;
+  /** この画面で保存した直後だけ、設定量と比べた一言を見出しの下に出す（#355、デザインA案）。 */
+  pace?: Pace | null;
   onChange: () => void;
   /** 昨日との同時編集を止める。 */
   changeDisabled?: boolean;
 }) {
   return (
     <section className="fr-today__top" aria-labelledby="fr-recorded-title">
-      <h1 id="fr-recorded-title" className="fr-today__question" tabIndex={-1}>
+      {/* 保存後は見出しへfocusが移るので、一言は説明として読み上げ、live regionで重ねて通知しない */}
+      <h1 id="fr-recorded-title" className="fr-today__question" tabIndex={-1} aria-describedby={pace ? 'fr-recorded-pace' : undefined}>
         {todayCopy.recordedTitle}
       </h1>
+      {pace ? (
+        <p id="fr-recorded-pace" className={`fr-recorded__pace fr-recorded__pace--${pace}`}>
+          {todayCopy.pace[pace]}
+        </p>
+      ) : null}
       <div className="fr-recorded">
         <div className="fr-recorded__value">
           <StatusBadge status={todayLog.status === 'DONE' ? 'done' : 'rest'} large />
