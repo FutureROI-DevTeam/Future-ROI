@@ -33,8 +33,7 @@ export function calendars(csv) {
   return output;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const input = process.argv[2];
+export function readStudy5(input) {
   if (createHash('sha256').update(readFileSync(input)).digest('hex') !== digest) {
     throw new Error('Unexpected Study 5 release');
   }
@@ -42,6 +41,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const data = execFileSync(process.env.RSCRIPT || 'Rscript', ['--vanilla', adapter, input], { encoding: 'utf8' });
   const [primary, sensitivity] = calendars(data);
   if (primary.length !== 127) throw new Error('Unexpected Study 5 population');
+  return [primary, sensitivity];
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [primary, sensitivity] = readStudy5(process.argv[2]);
   console.log(JSON.stringify({ protocol: 'external-m1-p80-v2', source: 'theobald-study5', sha256: digest,
     primary: evaluatePeople(primary, 21), reportedZeros: evaluatePeople(sensitivity, 21) }));
 }
