@@ -107,7 +107,8 @@ export function decodeDiaries(csv, restPolicy = 'includeRestFlag', calendarDays 
 export function readRelease(source, path, restPolicy) {
   const digest = createHash('sha256').update(readFileSync(path)).digest('hex');
   if (digest !== DIGESTS[source]) throw new Error('Unexpected input SHA-256 for ' + source);
-  const run = spawnSync(process.env.RSCRIPT || 'Rscript', ['--vanilla', adapter, source, path],
+  const flags = source === 'liborius' && restPolicy === 'unknownMorningOnly' ? [restPolicy] : [];
+  const run = spawnSync(process.env.RSCRIPT || 'Rscript', ['--vanilla', adapter, source, path, ...flags],
     { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
   if (run.error) throw run.error;
   if (run.status !== 0) throw new Error('R diary adapter failed for ' + source + ': ' + run.stderr.trim());

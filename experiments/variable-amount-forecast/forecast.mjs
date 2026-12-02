@@ -114,8 +114,9 @@ export function calendarCdf(startDone, days, probability, lawForDay, remaining) 
   });
 }
 
-export function forecast(startDate, history) {
+export function forecastMarkov(startDate, history, remaining = REMAINING) {
   checkAmounts(history, 'history');
+  if (!Number.isSafeInteger(remaining) || remaining < 1) throw new Error('remaining must be positive integer minutes');
   const dates = calendar(startDate);
   if (history.at(-1) === null) return { reason: 'UNKNOWN_ORIGIN' };
   const logs = history.flatMap((amount, i) => amount === null ? [] : [{
@@ -124,7 +125,7 @@ export function forecast(startDate, history) {
   const sum = history.reduce((total, amount) => total + (amount ?? 0), 0);
   const input = {
     today: dates.date(history.length - 1), logs,
-    goal: { initialProgress: 0, totalRequired: sum + REMAINING, sessionAmount: PLAN },
+    goal: { initialProgress: 0, totalRequired: sum + remaining, sessionAmount: PLAN },
   };
   const base = predict(input, CONFIG);
   if (base.completion.status !== 'available') return { reason: base.completion.reason };
@@ -141,27 +142,32 @@ export function forecast(startDate, history) {
   const positive = history.filter(value => value > 0);
   const pooled = empiricalLaw(positive);
   const amountCdf = Array(HORIZON).fill(0);
-  const weights = crossingWeights(pooled, REMAINING, HORIZON);
+  const weights = crossingWeights(pooled, remaining, HORIZON);
   for (const [i, weight] of weights.entries()) {
     if (weight === 0) continue;
     const curve = atSessions(i + 1).cdf;
     for (let d = 0; d < HORIZON; d++) amountCdf[d] += weight * curve[d];
   }
 
+  const plan = atSessions(Math.ceil(remaining / PLAN));
+  const mean = atSessions(Math.ceil(remaining * positive.length / sum));
+  const fixedQuantiles = { m1Plan: base.completion, m1Mean: mean };
+  if (pooled.length === 1) fixedQuantiles.m1Empirical = mean;
+  return { fixedQuantiles, curves: { m1Plan: plan.cdf, m1Mean: mean.cdf, m1Empirical: amountCdf } };
+}
+
+export function forecast(startDate, history) {
+  const markov = forecastMarkov(startDate, history);
+  if (markov.reason) return markov;
+  const dates = calendar(startDate);
+  const pooled = empiricalLaw(history.filter(value => value > 0));
   const probability = fitFrequency(history, dates);
   const futureDays = Array.from({ length: HORIZON }, (_, i) => dates.weekend(history.length + i));
   const groupLaw = [false, true].map(weekend =>
     calendarLaw(history.filter((amount, i) => amount > 0 && dates.weekend(i) === weekend), pooled));
   const byCalendar = law => calendarCdf(history.at(-1) > 0, futureDays, probability, law, REMAINING);
-  const plan = atSessions(Math.ceil(REMAINING / PLAN));
-  const mean = atSessions(Math.ceil(REMAINING * positive.length / sum));
-  // Reuse the Engine's exact threshold decisions for fixed-quantity forecasts.
-  const fixedQuantiles = { m1Plan: base.completion, m1Mean: mean };
-  if (pooled.length === 1) fixedQuantiles.m1Empirical = mean;
-  return { fixedQuantiles, curves: {
-    m1Plan: plan.cdf,
-    m1Mean: mean.cdf,
-    m1Empirical: amountCdf,
+  return { fixedQuantiles: markov.fixedQuantiles, curves: {
+    ...markov.curves,
     logisticPlan: byCalendar(() => [[PLAN, 1]]),
     logisticEmpirical: byCalendar(() => pooled),
     logisticCalendarAmount: byCalendar(weekend => groupLaw[Number(weekend)]),

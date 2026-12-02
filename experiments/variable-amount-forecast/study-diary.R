@@ -1,6 +1,6 @@
 # Internal adapter for study-p80.mjs. The Node entry point checks each release's SHA-256 first.
 args <- commandArgs(trailingOnly = TRUE)
-stopifnot(length(args) == 2L)
+stopifnot(length(args) == 2L || (length(args) == 3L && args[1] == "liborius" && args[3] == "unknownMorningOnly"))
 if (args[1] %in% c("longer", "liborius")) {
   release <- new.env(parent = emptyenv())
   load(args[2], envir = release)
@@ -32,6 +32,12 @@ if (args[1] == "longer") {
   items <- c("control_beliefs", "value_beliefs", "procrastination", "time_use",
              "goal_achiev", "goal_achiev1", "goal_achiev2")
   missing_day <- rowSums(diary[items], na.rm = TRUE) == 0
+  if (length(args) == 3L) {
+    morning <- c("control_beliefs", "value_beliefs")
+    evening <- c("procrastination", "goal_achiev", "goal_achiev1", "goal_achiev2")
+    missing_day <- missing_day | (diary$time_use == 0 & rowSums(!is.na(diary[morning])) > 0 &
+                                  rowSums(!is.na(diary[evening])) == 0)
+  }
   columns <- with(diary, data.frame(id = id, day = day + 1L, hours = ifelse(missing_day, NA, time_use),
                                     studied = NA_integer_, quality = NA_integer_, arm = NA_integer_))
 } else {
