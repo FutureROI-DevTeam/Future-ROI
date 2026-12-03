@@ -43,6 +43,16 @@ function upcomingFlags(plans, asOf, dates) {
   return dates.map(day => latest.get(day)?.status ?? 'unreported');
 }
 
+export function availabilityCurves(all, recent, flags) {
+  const fixed = all.map((p, i) => (p + recent[i]) / 2);
+  let opportunities = 0;
+  const planned = flags.map(flag => {
+    if (flag !== 'unavailable') opportunities++;
+    return opportunities ? fixed[opportunities - 1] : 0;
+  });
+  return { all, fixed, planned };
+}
+
 export function freezeAvailability({ person, asOf, timeZone, history, plans }) {
   if (typeof person !== 'string' || !person.trim()) throw new Error('Expected a participant ID');
   checkAmounts(history, 'history');
@@ -55,13 +65,7 @@ export function freezeAvailability({ person, asOf, timeZone, history, plans }) {
   let curves = null;
   if (eligible && baseline.curves) {
     const { all, recent } = baseline.curves;
-    const fixed = all.map((p, i) => (p + recent[i]) / 2);
-    let opportunities = 0;
-    const planned = flags.map(flag => {
-      if (flag !== 'unavailable') opportunities++;
-      return opportunities ? fixed[opportunities - 1] : 0;
-    });
-    curves = { all, fixed, planned };
+    curves = availabilityCurves(all, recent, flags);
   }
   return { person, asOf, timeZone, origin: history.length, dates, flags, eligible, curves };
 }
