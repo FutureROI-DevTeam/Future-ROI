@@ -19,7 +19,7 @@
     "milestone:purge": "node --env-file-if-exists=../../.env src/milestone/purge-cli.ts"
   },
   "dependencies": {
-    "@fastify/static": "10.1.5",
+    "@fastify/static": "10.1.12",
     "@fastify/type-provider-typebox": "6.1.0",
     "@futureroi/prediction": "0.0.0",
     "@sinclair/typebox": "0.34.52",
