@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import type { Goal, GoalCreate, GoalPatch, TodayStatus } from '../contracts/goal.ts';
+import type { TodayVersion } from '../contracts/r11.ts';
 import { checkTargetDate, GoalFieldsInvalid } from './target-date-policy.ts';
 import { createRequestHash } from './create-request-fingerprint.ts';
 import { isGoalId } from './goal-id.ts';
@@ -142,6 +143,24 @@ async function readGoals(pool: Pool, sql: string, values: string[], now: () => D
 
 export async function listGoals(pool: Pool, userId: string, now: () => Date): Promise<GoalRead[]> {
   return readGoals(pool, `select ${GOAL_COLUMNS} from goal g where g.user_id = $1 order by g.created_at, g.id`, [userId], now);
+}
+
+/** 復帰時の照合。全記録や予測を読み直さず、3つの版とtimezoneを同じ行から得る。 */
+export async function getTodayVersion(pool: Pool, userId: string, goalId: string, now: () => Date): Promise<TodayVersion | null> {
+  if (!isGoalId(goalId)) return null;
+  const { rows: [row] } = await pool.query<Pick<GoalRow, 'id' | 'timezone' | 'goal_settings_revision' | 'answer_revision' | 'history_revision'>>(
+    `select id, timezone, goal_settings_revision, answer_revision::text, history_revision::text
+       from goal where user_id = $1 and id = $2`,
+    [userId, goalId],
+  );
+  if (!row) return null;
+  return {
+    id: row.id,
+    goalSettingsRevision: row.goal_settings_revision,
+    answerRevision: Number(row.answer_revision),
+    historyRevision: row.history_revision,
+    today: localDateIn(now(), row.timezone),
+  };
 }
 
 export async function getGoal(pool: Pool, userId: string, goalId: string, now: () => Date): Promise<GoalRead | null> {

@@ -7,6 +7,7 @@ import { registerAuthBridge } from './auth/bridge.ts';
 import type { Auth } from './auth/options.ts';
 import { Health } from './contracts/index.ts';
 import { registerGoalRoutes } from './goals/routes.ts';
+import { getTodayVersion } from './goals/store.ts';
 import { isValidTimeZone } from './goals/local-date.ts';
 import { apiBoundary } from './http/api-boundary.ts';
 import { errorBody } from './http/errors.ts';
@@ -135,9 +136,10 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
 
   if (o.auth) {
     registerApiGuards(app, o.auth.instance, o.auth.allowedOrigins);
-    registerAuthBridge(app, o.auth.instance, o.auth.baseURL);
-    // 業務APIは保護hookの内側にだけ置く（認証なしの構成ではGoal・記録・Today APIを公開しない）。
     const deps = { pool: o.pool, now: o.now ?? (() => new Date()) };
+    registerAuthBridge(app, o.auth.instance, o.auth.baseURL,
+      (userId, goalId) => getTodayVersion(deps.pool, userId, goalId, deps.now));
+    // 業務APIは保護hookの内側にだけ置く（認証なしの構成ではGoal・記録・Today APIを公開しない）。
     await registerGoalRoutes(app, deps);
     await registerLogRoutes(app, deps);
     await registerTodayRoute(app, deps);

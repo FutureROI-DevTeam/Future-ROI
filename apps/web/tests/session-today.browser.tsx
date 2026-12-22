@@ -11,9 +11,14 @@ import { TodayPage } from '../src/features/today/TodayPage.tsx';
 // 固定版の本物の useSession / visibilitychange 再取得を使い、HTTP transport と業務APIだけを合成する。
 // 確認中に届いたデータは使わない・確認できるまで送らない・別の人／失敗なら捨てる、を同じ実DOMで確かめる。
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const transport = (globalThis as typeof globalThis & { __sessionTransport: { owner: string; failure: '503' | 'network' | '429' | null; reads: number; writes: number; hold: boolean; held: (() => void)[] } }).__sessionTransport;
+const transport = (globalThis as typeof globalThis & { __sessionTransport: {
+  owner: string; failure: '503' | 'network' | '429' | null; reads: number; writes: number; hold: boolean;
+  held: (() => void)[]; todayVersion?: object; requestedGoal?: string;
+} }).__sessionTransport;
 const observed: { owner: string | undefined; refetching: boolean }[] = [];
-const id = 'goal';
+const id = '31bc56ad-db4e-40eb-abfe-56f1874cc9f3';
+const version = { id, historyRevision: '42', goalSettingsRevision: 0, answerRevision: 0, today: '2026-10-10' };
+transport.todayVersion = version;
 // ローカルの実APIの応答（未記録・完了の目安あり）を、利用者が分かる title だけ差し替えて使う
 const logs = Array.from({ length: 28 }, (_, i) => {
   const date = new Date(Date.UTC(2026, 8, 12 + i)).toISOString().slice(0, 10);
@@ -21,17 +26,18 @@ const logs = Array.from({ length: 28 }, (_, i) => {
 });
 const goal = (owner: string) => ({ id, title: `${owner}-PRIVATE-GOAL`, unit: 'minutes', totalRequired: 16600, sessionAmount: 30, initialProgress: 0,
   timezone: 'Asia/Tokyo', recordStartDate: '2026-09-10', hasLogs: true, unitLocked: false, goalSettingsRevision: 0, today: '2026-10-10',
-  todayStatus: 'UNRECORDED', progressDone: 420, targetDate: null, schemaVersion: 'r11-v1', questionPrior: { a: null, b: null }, answerRevision: 0 });
+  todayStatus: 'UNRECORDED', progressDone: 420, targetDate: null, schemaVersion: 'r11-v1', questionPrior: { a: null, b: null }, answerRevision: 0, historyRevision: version.historyRevision });
 const today = { today: '2026-10-10', yesterday: '2026-10-09', todayLog: null, yesterdayMissing: false, schemaVersion: 'r11-v1',
   prediction: { modelVersion: 'm1-question-prior-v1', today: '2026-10-10', todayStatus: 'UNRECORDED', progress: { done: 420, total: 16600, completed: false },
     observations: { nDD: 0, nDS: 13, nSD: 14, nSS: 0, effectiveTransitions: 27, observedDays: 28, recordedDays: 28 },
     posterior: { a: { alpha: 2, beta: 15 }, b: { alpha: 16, beta: 2 } }, coreMetric: { status: 'available', g50: 1, g80: 1 },
     completion: { status: 'available', scenario: 'TODAY_DONE', p50Days: 1070, p80Days: null }, config: { samples: 200, horizonDays: 1095, seed: 20261012 } },
-  context: { recordStartDate: '2026-09-10', unit: 'minutes', sessionAmount: 30, goalSettingsRevision: 0, answerRevision: 0, unitLocked: false },
+  context: { recordStartDate: '2026-09-10', unit: 'minutes', sessionAmount: 30, goalSettingsRevision: 0, answerRevision: 0, historyRevision: version.historyRevision, unitLocked: false },
   provenance: { a: 'RECORDS', b: 'RECORDS' }, plan: null };
-goalsHttp.getGoal = async () => goal(transport.owner) as never;
-todayHttp.getToday = async () => today as never;
-todayHttp.listLogs = async () => logs as never;
+const gets = { goal: 0, today: 0, logs: 0 };
+goalsHttp.getGoal = async () => { gets.goal++; return goal(transport.owner) as never; };
+todayHttp.getToday = async () => { gets.today++; return today as never; };
+todayHttp.listLogs = async () => { gets.logs++; return logs as never; };
 const puts: string[] = [];
 todayHttp.putLog = async (_goalId, localDate, body) => {
   puts.push(`${transport.owner}:${localDate}:${body.status}`);
@@ -58,8 +64,9 @@ const typeAmount = async (value: string) => act(async () => {
 });
 // テスト時計だけを進め、固定版の5秒 focus throttle を越える。製品の設定は変更しない。
 const realNow = Date.now;
+const startTime = realNow();
 let clockAdvance = 0;
-Date.now = () => realNow() + clockAdvance;
+Date.now = () => startTime + clockAdvance;
 Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 const focus = async () => {
   const before = transport.reads;
@@ -83,6 +90,44 @@ async function run() {
     ? 'fr-today__primary,fr-today__records,fr-today__history-chart,fr-today__right'
     : 'fr-today__primary,fr-today__records,fr-today__right,fr-today__history-chart';
   ensure([...host.querySelector('.fr-today__scroll')!.children].map(node => node.className).join(',') === expectedOrder, 'Today reading order differs from P-23 viewport order');
+
+  // #364: 初回取得を除き、6・8・10・16・48秒時点の復帰を再現する。
+  const firstReads = transport.reads;
+  const start = { ...gets };
+  for (const elapsed of [6, 8, 10, 16, 48]) {
+    clockAdvance = elapsed * 1000;
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await tick(); });
+    await settle();
+    ensure(transport.requestedGoal === id, 'session check did not request the visible goal');
+  }
+  const unchanged = { sessions: transport.reads - firstReads, goal: gets.goal - start.goal,
+    today: gets.today - start.today, logs: gets.logs - start.logs };
+  ensure(unchanged.goal + unchanged.today + unchanged.logs === 0, 'unchanged: ' + JSON.stringify(unchanged));
+  for (const difference of [{ historyRevision: '43' }, { answerRevision: 1 }, { goalSettingsRevision: 1 },
+    { today: '2026-10-11' }, { id: 'another' }, null]) {
+    if (difference) transport.todayVersion = { ...version, ...difference };
+    else delete transport.todayVersion;
+    const before = { ...gets };
+    transport.hold = true;
+    await focus();
+    ensure(JSON.stringify(gets) === JSON.stringify(before), 'data fetched before session confirmation');
+    await release();
+    ensure(gets.goal === before.goal + 1 && gets.today === before.today + 1 && gets.logs === before.logs + 1,
+      'expected one refresh: ' + JSON.stringify({ difference, before, gets }));
+  }
+  transport.todayVersion = version;
+  const beforeInvalidation = gets.goal;
+  transport.hold = true;
+  clockAdvance += 6000;
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    // 確認開始から再描画までの間に、別タブでの保存通知が届く。
+    await client.invalidateQueries({ queryKey: goalKeys.all });
+  });
+  await settle();
+  ensure(gets.goal === beforeInvalidation, 'invalidation fetched during confirmation');
+  await release();
+  ensure(gets.goal === beforeInvalidation + 1, 'invalidation lost during confirmation');
 
   // 1. 量の入力中に同じ人の確認：入力欄と値を保ち、確認中に届いたデータは表示しない
   await click('量を変更'); await typeAmount('45');
@@ -134,7 +179,7 @@ async function run() {
   await act(async () => root.unmount());
   client.clear();
   Date.now = realNow;
-  return { results, puts: puts.length, reads: transport.reads, writes: transport.writes };
+  return { results, unchanged, puts: puts.length, reads: transport.reads, writes: transport.writes };
 }
 run().then((result) => { document.getElementById('result')!.textContent = JSON.stringify({ ok: true, ...result }); }).catch((error) => {
   document.getElementById('result')!.textContent = JSON.stringify({ ok: false, error: error.stack ?? String(error) });

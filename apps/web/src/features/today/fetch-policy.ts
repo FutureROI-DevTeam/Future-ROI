@@ -1,5 +1,5 @@
 /**
- * Today 画面の取得のやり方（TanStack Query v5）。失敗した取得を自動でやり直す場面を、次のとおり決めている。
+ * 目標一覧・編集・履歴の取得方針。Todayの復帰はログイン確認と同期するので別に定義する。
  *
  * - 失敗の直後（retry）：やり直さない。通信エラーや404をすぐ表示し、「再読み込み」ボタンで取り直す。
  * - 画面に戻ったとき（focus）：失敗した取得はやり直さない。データのないまま失敗した取得をやり直すと
@@ -13,4 +13,13 @@ export const fetchPolicy = {
   refetchOnWindowFocus: (query: { state: { status: string } }) => query.state.status !== 'error',
   retryOnMount: true,
   refetchOnReconnect: true,
+} as const;
+
+/** Todayの復帰はログイン再確認に一本化。再訪問と保存による無効化では取り直す。 */
+export const todayFetchPolicy = {
+  retry: false,
+  staleTime: Infinity,
+  refetchOnMount: 'always',
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
 } as const;

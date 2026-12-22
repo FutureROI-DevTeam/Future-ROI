@@ -12,6 +12,41 @@ const NOW = new Date('2026-10-05T15:30:00Z');
 
 const validGoal = { title: '英語 30分', unit: 'minutes', totalRequired: 6000, sessionAmount: 30, timezone: 'Asia/Tokyo' } as const;
 
+test('Today復帰: 本人が指定した目標だけ、認証応答で3つの版と目標の暦日を確認できる', async (t) => {
+  let instant = new Date('2026-10-05T14:59:59Z');
+  const { stack } = await setup(t, { now: () => instant });
+  const a = await signedInClient(stack.app, 'resume-a');
+  const b = await signedInClient(stack.app, 'resume-b');
+  const created = await a.call('POST', '/api/goals', validGoal);
+  assert.equal(created.status, 201, created.body);
+  const id = String(created.json?.id);
+  const path = '/api/auth/get-session';
+  const check = (client = a, goalId = id) => client.call('GET', path, undefined, { 'x-today-goal': goalId });
+  const session = await a.call('GET', path);
+  assert.ok(session.json?.user);
+  assert.equal(session.json?.todayVersion, undefined);
+  const before = await check();
+  assert.equal(before.headers['cache-control'], 'no-store');
+  assert.deepEqual(before.json?.user, session.json.user);
+  const initial = { id, today: '2026-10-05', goalSettingsRevision: 0, answerRevision: 0, historyRevision: '0' };
+  assert.deepEqual(before.json?.todayVersion, initial);
+  for (const result of [await check(b), await check(a, NO_SUCH_ID), await check(a, 'bad-id')]) {
+    assert.equal(result.status, 200);
+    assert.ok(result.json?.user);
+    assert.equal(result.json.todayVersion, undefined);
+  }
+  const url = `/api/goals/${id}`;
+  assert.equal((await a.call('PATCH', url, { title: '更新後' })).status, 200);
+  assert.equal((await a.call('PATCH', url, { questionPrior: { a: 'HIGH', b: 'LOW' }, expectedAnswerRevision: 0 })).status, 200);
+  assert.equal((await a.call('PUT', `${url}/logs/2026-10-05`, { status: 'DONE', amount: 30 })).status, 200);
+  const changed = { ...initial, goalSettingsRevision: 1, answerRevision: 1, historyRevision: '1' };
+  assert.deepEqual((await check()).json?.todayVersion, changed);
+  instant = new Date('2026-10-05T15:00:00Z');
+  assert.deepEqual((await check()).json?.todayVersion, { ...changed, today: '2026-10-06' });
+  assert.equal((await a.call('POST', '/api/auth/sign-out', {})).status, 200);
+  assert.equal((await check()).json, null);
+});
+
 const fieldPaths = (json: Record<string, unknown> | null) =>
   ((json?.error as { fields?: { path: string }[] } | undefined)?.fields ?? []).map((f) => f.path).sort();
 

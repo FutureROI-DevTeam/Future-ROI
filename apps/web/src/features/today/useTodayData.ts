@@ -1,10 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient, type QueryFunctionContext } from '@tanstack/react-query';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { GoalR11, Log, TodayR11 } from '@contracts';
 import { goalKeys, goalsHttp } from '../../api/goals-http.ts';
 import { todayHttp, todayKeys } from '../../api/today-http.ts';
+import { getPrivateEpoch, privateDataReady } from '../../api/session-cache.ts';
+import { getDraftGeneration } from '../../api/session-draft.ts';
+import { forgetToday, rememberToday } from '../../api/today-resume.ts';
+import { authClient } from '../../auth/client.ts';
 import { shouldRefetchForNewDay } from './day-rollover.ts';
-import { fetchPolicy } from './fetch-policy.ts';
+import { todayFetchPolicy } from './fetch-policy.ts';
 import { isSameSnapshot } from './snapshot.ts';
 
 export type TodaySnapshot = { goal: GoalR11; today: TodayR11; logs: Log[] };
@@ -14,6 +18,19 @@ const MAX_RESYNC = 3;
 /** Goal の timezone で日付の切り替わりを確かめる間隔。 */
 const DAY_CHECK_MS = 30_000;
 
+function readForToday<T>(goalId: string, read: (id: string, signal: AbortSignal) => Promise<T>) {
+  return async ({ client, queryKey, signal }: QueryFunctionContext) => {
+    // Better Authは復帰イベントの次のmicrotaskで確認中になる。同時に保存通知で
+    // 無効化されても、Reactがenabledを切り替える前にHTTPを送らない。
+    await Promise.resolve();
+    if (!signal.aborted && !privateDataReady(getPrivateEpoch())) {
+      void client.cancelQueries({ queryKey, exact: true });
+    }
+    signal.throwIfAborted();
+    return read(goalId, signal);
+  };
+}
+
 /**
  * Goal・Today・記録の取得と、整合した snapshot の採用を所有する。
  * - 食い違う間は最後の整合 snapshot を保持し、新しい見出しと古い見通しを混ぜない。
@@ -21,22 +38,29 @@ const DAY_CHECK_MS = 30_000;
  * - notBefore 以下の応答は採用しない。owner 再確認中は ∞ を渡す（D-30）。
  */
 export function useTodayData(goalId: string, notBefore = 0) {
+  const client = useQueryClient();
+  const enabled = Number.isFinite(notBefore);
+  const fetchPolicy = { ...todayFetchPolicy, enabled };
   const goalQuery = useQuery({
     queryKey: goalKeys.detail(goalId),
-    queryFn: ({ signal }) => goalsHttp.getGoal(goalId, signal),
+    queryFn: readForToday(goalId, goalsHttp.getGoal),
     ...fetchPolicy,
   });
   const todayQuery = useQuery({
     queryKey: todayKeys.today(goalId),
-    queryFn: ({ signal }) => todayHttp.getToday(goalId, signal),
+    queryFn: readForToday(goalId, todayHttp.getToday),
     ...fetchPolicy,
   });
   const logsQuery = useQuery({
     queryKey: todayKeys.logs(goalId),
-    queryFn: ({ signal }) => todayHttp.listLogs(goalId, signal),
+    queryFn: readForToday(goalId, todayHttp.listLogs),
     ...fetchPolicy,
   });
-  const refresh = () => void Promise.all([goalQuery.refetch(), todayQuery.refetch(), logsQuery.refetch()]);
+  const refresh = () => {
+    // 手動refetchはenabledを無視する。描画前の確認開始も含めて止める。
+    if (!enabled || !privateDataReady(getPrivateEpoch())) return;
+    void Promise.all([goalQuery.refetch(), todayQuery.refetch(), logsQuery.refetch()]);
+  };
 
   const goal = goalQuery.data;
   const today = todayQuery.data;
@@ -56,6 +80,17 @@ export function useTodayData(goalId: string, notBefore = 0) {
   if (goal && today && logs && consistent) {
     lastGood.current = { goal, today, logs };
   }
+  useLayoutEffect(() => () => forgetToday(client, goalId), [client, goalId]);
+  useLayoutEffect(() => {
+    const current = getPrivateEpoch();
+    const session = authClient.$store?.atoms?.session?.get().data;
+    if (consistent && !fetching && goal?.id === goalId && session && privateDataReady(current)
+      && current.owner === session.user.id && current.clearedAt === notBefore) {
+      rememberToday(client, session, getDraftGeneration(), goal, [
+        [goalKeys.detail(goalId), goal], [todayKeys.today(goalId), today], [todayKeys.logs(goalId), logs],
+      ]);
+    }
+  }, [client, goalId, goal, today, logs, fetching, consistent, notBefore]);
 
   // 食い違いを取り直す。取得中は待ち、そろったら数え直す
   const [resyncs, setResyncs] = useState(0);
@@ -74,7 +109,7 @@ export function useTodayData(goalId: string, notBefore = 0) {
   fetchingRef.current = fetching;
   const shown = lastGood.current;
   useEffect(() => {
-    if (!shown) {
+    if (!shown || !enabled) {
       return undefined;
     }
     const check = () => {
@@ -88,7 +123,7 @@ export function useTodayData(goalId: string, notBefore = 0) {
     const timer = setInterval(check, DAY_CHECK_MS);
     return () => clearInterval(timer);
     // 表示している Goal の timezone と「今日」が変わったときだけ、確かめ方を作り直す
-  }, [shown?.goal.timezone, shown?.today.today]);
+  }, [enabled, shown?.goal.timezone, shown?.today.today]);
 
   return {
     goalQuery,

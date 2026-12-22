@@ -59,12 +59,14 @@ function setupSessionTransport() {
       throw new Error('unexpected request: ' + url);
     }
     state.reads++;
+    state.requestedGoal = new Headers(init?.headers ?? request.headers).get('x-today-goal');
     if (state.hold) await new Promise((resolve) => state.held.push(resolve));
     if (state.failure === 'network') throw new TypeError('synthetic offline');
     if (state.failure === '503') return Response.json({ code: 'SYNTHETIC_UNAVAILABLE', message: 'synthetic 503' }, { status: 503 });
     if (state.failure === '429') return Response.json({ code: 'RATE_LIMITED', message: 'synthetic 429' }, { status: 429 });
     if (state.allowSignOut && state.owner === null) return Response.json(null);
     return Response.json({
+      ...(state.requestedGoal && state.todayVersion ? { todayVersion: state.todayVersion } : {}),
       user: { id: state.owner, name: 'Synthetic ' + state.owner, email: state.owner + '@example.invalid', emailVerified: true, createdAt: '2026-10-09T00:00:00Z', updatedAt: '2026-10-09T00:00:00Z' },
       session: { id: 'synthetic-' + state.owner, userId: state.owner, token: 'synthetic-test-token', expiresAt: '2099-01-01T00:00:00Z', createdAt: '2026-10-09T00:00:00Z', updatedAt: '2026-10-09T00:00:00Z' },
     });
@@ -162,6 +164,7 @@ test('Better Auth: visibility refetch failure masks draft and successful recover
 
 test('#190 Today: same-owner visibility check keeps input, holds saves until confirmed, and discards on B/failure', { timeout: 180000 }, async (t) => {
   const result = await runBrowser(t, './session-today.browser.tsx', false);
+  assert.deepEqual(result.unchanged, { sessions: 3, goal: 0, today: 0, logs: 0 });
   assert.equal(result.results.length, 4);
   assert.equal(result.puts, 1);
   assert.equal(result.writes, 0);

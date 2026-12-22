@@ -225,7 +225,7 @@ Evidence: [合成DB回帰](../apps/api/tests/sign-out-failure.test.ts)は実crea
 
 次の境界を持つ。
 
-- 表示とquery: [session-cache.ts](../apps/web/src/api/session-cache.ts)で描画時のsession ownerとcache消去の状態を照合する（R-01／#155）。別ownerを認識した最初の描画から一覧・編集・Today・履歴と作成draftを停止し、旧取得のcancelとcache resetが済んでから新取得を使う。連続切替では、その切替に対応するcancel完了だけが境界を開く。履歴もGoal・logs双方の取得時刻を照合し、ownerごとに表示月を作り直す。sessionの初回確認中・再取得中（isRefetching）・取得失敗も私的な表示・フォームを停止する。再取得中に到着した業務応答の所有者は旧session dataから確定できないため、同じownerで回復してもcacheを消して新取得から開く。Todayだけは、表示していたownerと同じsession dataが残る正常な再確認（初回確認・失敗・別owner・未ログインを除く）の間、画面をunmountせず入力中の状態を保つ。その間と確認後のcache消去が済むまでに届いた応答は採用せず、保存は預かって同じowner・連続性の確定後に1回だけ送る（[D-30](#d-30-todayの同一owner再確認で入力を保つ190)）。
+- 表示とquery: [session-cache.ts](../apps/web/src/api/session-cache.ts)で描画時のsession ownerとcache消去の状態を照合する（R-01／#155）。別ownerを認識した最初の描画から一覧・編集・Today・履歴と作成draftを停止し、旧取得のcancelとcache resetが済んでから新取得を使う。連続切替では、その切替に対応するcancel完了だけが境界を開く。履歴もGoal・logs双方の取得時刻を照合し、ownerごとに表示月を作り直す。sessionの初回確認中・再取得中（isRefetching）・取得失敗も私的な表示・フォームを停止する。再取得中に到着した業務応答の所有者は旧session dataから確定できないため、原則として同じownerで回復してもcacheを消して新取得から開く。[Today復帰時の更新確認](#today復帰時の更新確認364)で一致した確認前の3件だけを例外とする。Todayだけは、表示していたownerと同じsession dataが残る正常な再確認（初回確認・失敗・別owner・未ログインを除く）の間、画面をunmountせず入力中の状態を保つ。その間と確認後の照合・消去が済むまでに届いた応答は採用せず、保存は預かって同じowner・連続性の確定後に1回だけ送る（[D-30](#d-30-todayの同一owner再確認で入力を保つ190)）。
 - session確認: ルートの[ログイン確認](../apps/web/src/auth/session.ts)も独立したgetSessionの成功だけを使わず、useSessionと同じstoreの確認完了を待つ。並行するルート確認をまとめ、focus等が確認を置き換えた場合も最新の完了を待つ。[AccountMenu](../apps/web/src/features/account/AccountMenu.tsx)の空session回復は同じ欠落につき1回とし、null→取得中→nullの再取得ループを防ぐ。
 - 未送信入力: [session-draft.ts](../apps/web/src/api/session-draft.ts)はquery確認世代と入力者の連続性を分ける。確認開始はquery世代を更新し、Reactが中間描画を省いた場合もcacheを破棄する。owner変更・失敗・logout・認証変更通知はdraft世代も無効化し、A→B→Aでも旧入力を復活させない。正常同一owner確認ではDOMを除いたままメモリ内draftだけを保持し、fresh取得後に復帰する。編集は元baselineを保ち、最新の編集項目・answer/settings revision・記録有無の変化ではsnapshotを破棄して知らせる。履歴月は新しい取得範囲へ収める。
 - 送信と確定結果: 保存中の旧mutationはowner/画面別のkeyで追い、再確認後に同じ送信の新フォームを開かない。mutation/callback・結果不明の作成attemptはdraftとして復元しない。成功応答は送信時owner・draft連続性世代・ページの訪問トークンに束縛して親へ伝え、正常同一owner確認後に一覧へ一度だけ移す。異なるpathへの遷移開始で訪問トークンを失効させ、同routeのGoal1→Goal2→Goal1やcommit前の離脱・復帰でも旧成功を採用しない。同path/searchの確認は同じ訪問を保つ。確定成功後に空フォームを開かない。実ページ離脱・owner変更・失敗後は旧成功を新画面へ作用させない。実route/Goal離脱ではメモリを破棄する。未ログインが確定した場合は読み込みを続けず既存の再ログイン案内を表示する。
@@ -865,9 +865,9 @@ Consequences / Invariants: marker用の最小tableと複合unique制約を追加
 
 2026-10-10 / **依頼者判断（Code Freeze 2026-10-12前のため、文書のチーム事前承諾は取らない。コードはHuman Review・CI・実ブラウザ確認の対象）**。[Issue #190](https://github.com/jogi-hack-2026-team/jogi-hack-2026/issues/190)。
 
-Context: 固定版Better Authは可視状態へ戻るたびにsessionを再取得する。#155／D-29の境界は再取得中（isRefetching）の私的な表示・入力を停止し、同じownerで回復してもcacheを消すため、Todayでは別タブから戻るたびに画面全体が作り直された。量の入力中の値が消え、戻った直後の最初のEnterやクリックは作り直し中の部品に届かず保存されなかった（R-03・R-07の毎日の記録を損なう）。
+Context: 可視状態に戻ると、短時間の連続復帰を除きBetter Authがsessionを再取得する。#155／D-29の境界は再取得中（isRefetching）の私的な表示・入力を停止し、同じownerで回復してもcacheを消すため、Todayでは別タブから戻るたびに画面全体が作り直された。量の入力中の値が消え、戻った直後の最初のEnterやクリックは作り直し中の部品に届かず保存されなかった（R-03・R-07の毎日の記録を損なう）。
 
-Decision: Todayだけ、表示していたownerと同じsession dataが残る正常な再確認の間は[TodayPage](../apps/web/src/features/today/TodayPage.tsx)をunmountしない（[checkingSameOwner](../apps/web/src/api/session-cache.ts)）。確認後にcache消去が済むまで（ownerは同じでclearedAtが∞）も同じ確認の続きとして扱う。
+Decision: Todayだけ、表示していたownerと同じsession dataが残る正常な再確認の間は[TodayPage](../apps/web/src/features/today/TodayPage.tsx)をunmountしない（[checkingSameOwner](../apps/web/src/api/session-cache.ts)）。確認後にcacheの照合・消去が済むまで（ownerは同じでclearedAtが∞）も同じ確認の続きとして扱う。
 
 - その間は`notBefore=∞`とし、確認中に届いたGoal・Today・記録を表示にも保存の文脈にも使わない（Today取得失敗時のGoal fallbackも、notBeforeより後に届いたものだけを使う）。
 - [useSaveLog](../apps/web/src/features/logs/useSaveLog.ts)は、押した時点で所有者が未確定、またはcache消去後でAPIの今日がまだ分からないとき、送信せずに押した人・連続性世代と一緒に預かり「保存中」を表示する。同じownerで、認証操作をまたがず、APIの今日が一致したときだけ1回送る。別owner・未ログイン・古い日付と分かった場合は送らない。
@@ -891,6 +891,16 @@ Evidence: [Today回帰](../apps/web/tests/session-today.browser.tsx)は固定版
 追加Evidence（PR #191 review）: [Today境界回帰](../apps/web/tests/session-today-boundary.browser.tsx)は実Router・実hook・固定版Better Authと合成HTTP/通知で、同日Today先着、明示取消後の旧45非送信と新46送信、描画間のA→B→A/error→A/未ログイン→A/認証signal/storage通知、失敗状態・保留保存の破棄、正常確認の保持、既知翌日の拒否、同日Today503 fallback入力のpending/503/回復を通じた保持、確認中の未採用異日付cacheで入力を破棄しないことを検査する。異日付cache注入は境界の合成対照であり、本番到達性の証明ではない。専用Chrome profileのDOM/送信観測であり、実アカウント・公開環境・pixel描画は未検証。
 
 再検討する条件: 確認中の「保存中」が利用者に分かりにくい、Better Authの再取得の仕様が変わる、Goal一覧・作成・編集・履歴でも同じ問題が受入上の障害になる、またはresponse ownerを照合できるDTOを導入する場合。
+
+#### Today復帰時の更新確認（#364）
+
+[Issue #364](https://github.com/FutureROI-DevTeam/Future-ROI/issues/364) で、D-30の再確認後に毎回3件を取り直す処理を見直した。再確認中の入力保持と保存の条件は変えない。
+
+1. [Todayの取得処理](../apps/web/src/features/today/useTodayData.ts)は、目標・予測・記録の照合を通った表示だけをタブ内で記憶する。可視復帰と再接続ではログイン再確認を待つ。画面を開き直したとき、保存後、画面を開いたまま日付が変わったときの再取得は続ける。
+2. 再利用候補があるときは `GET /api/auth/get-session` に `X-Today-Goal` で目標IDを渡す。[認証の中継処理](../apps/api/src/auth/bridge.ts)は認証応答のユーザーIDと目標IDで[目標を1行読む](../apps/api/src/goals/store.ts)。本人の目標だけに `todayVersion` を付ける。値は `id`、`goalSettingsRevision`、`answerRevision`、`historyRevision`（数字の文字列）、目標のタイムゾーンで求めた `today`。他人の目標、削除済み、不正ID、照合用の読取失敗では省略する。認証の成否や `no-store`、各業務APIの所有者検査は変えない。
+3. 同じユーザー・セッション・入力者世代で全項目が一致し、3件とも取得成功後に状態が変わっていなければ再利用する。確認中の応答や保存通知による無効化があれば3件とも取り直す。版がない旧サーバーも同様。別の目標や一覧のキャッシュは引き継がない。認証失敗・ログアウト時は再利用しない。
+
+固定の有効時間を置くと、期限内の別端末の変更を見逃し、期限後は未変更でも取り直す。ログイン確認に同封すれば、確認ごとに目標の読取が1回増える一方、変更がなければ予測の再計算や全記録の転送を省ける。自動確認の抑制中は別端末の変更を次の確認まで検知できない。版や日付が変わらず予測条件だけが変わる場合は、照合項目の追加を検討する。
 
 ### D-32 本人向け評価の保存境界（#225）
 

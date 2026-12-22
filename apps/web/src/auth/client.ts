@@ -1,7 +1,19 @@
 import { createAuthClient } from 'better-auth/react';
+import { resumeGoalId } from '../api/today-resume.ts';
 
 // 同一originの `/api/auth/*` を使う（baseURL省略）。Cookieはブラウザが同一originで送る。
-export const authClient = createAuthClient();
+export const authClient = createAuthClient({
+  fetchOptions: {
+    onRequest({ url, headers }) {
+      const id = resumeGoalId();
+      if (!id) return;
+      const target = new URL(url, location.origin);
+      if (target.origin === location.origin && target.pathname === '/api/auth/get-session') {
+        headers.set('x-today-goal', id);
+      }
+    },
+  },
+});
 
 // 429の待ち時間（整数秒）。無効な値は null にして、画面側で既定の待ち時間へ切り替える。
 export function retryAfterSeconds(response: Response | undefined): number | null {
