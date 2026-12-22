@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { authClient } from '../auth/client.ts';
 import { goalKeys } from './goals-http.ts';
-import { getPrivateGeneration, useDraftContinuityTracking, usePrivateGeneration } from './session-draft.ts';
+import { getDraftGeneration, getPrivateGeneration, useDraftContinuityTracking, usePrivateGeneration } from './session-draft.ts';
+import { matchingToday } from './today-resume.ts';
 
 /**
  * ログインしている人の識別。undefined はまだ分からない（session の読み込み中）、null は未ログイン。
@@ -103,7 +104,7 @@ export function PrivateCacheGuard() {
     if (userId === undefined) {
       if (epoch.owner !== undefined) {
         // 確認中に届く業務応答を旧 session の所有物と見なさない。
-        // 古い cancel 完了も無効にし、同じ owner で回復した場合にも cache を消す。
+        // 古い cancel 完了も無効にし、再確認の結果を待つ。
         needsReset.current = true;
         setEpoch({ owner: epoch.owner, clearedAt: Number.POSITIVE_INFINITY });
       }
@@ -123,11 +124,20 @@ export function PrivateCacheGuard() {
         if (epoch !== transition || getPrivateGeneration() !== generation) {
           return;
         }
-        // 先に消去する。時刻を公開してから reset すると、間に旧 cache を読めてしまう。
-        const reset = queryClient.resetQueries({ queryKey: goalKeys.all });
+        // 通常の再確認だけが対象。認証操作・失敗・短い A→B→A は入力者世代の変更で除外する。
+        const keep = matchingToday(queryClient, session.data, getDraftGeneration());
+        const reset = queryClient.resetQueries({
+          queryKey: goalKeys.all,
+          predicate: query => !keep?.some(entry => entry.state === query.state),
+        });
+        // 他の私的データの採用下限は緩めず、再確認できた3件だけを新しい境界へ移す。
+        const confirmedAt = Date.now();
+        for (const { key } of keep ?? []) {
+          queryClient.setQueryData(key, data => data, { updatedAt: confirmedAt });
+        }
         clearedGeneration = generation;
-        // cache はすでに空。同じ millisecond に成功した新取得も許可する。
-        setEpoch({ owner, clearedAt: Date.now() - 1 });
+        // 確認済みの3件と同じミリ秒に成功した新取得も許可する。
+        setEpoch({ owner, clearedAt: confirmedAt - 1 });
         return reset;
       });
     }

@@ -13,6 +13,10 @@ export const GoalR11 = Type.Object({ ...Goal.properties,
   schemaVersion: Type.Literal('r11-v1'), questionPrior: QuestionAnswers, answerRevision: AnswerRevision,
 }, strict);
 export type GoalR11 = Static<typeof GoalR11>;
+/** Todayを表示中のGET /api/auth/get-sessionだけで返す、本人の目標の照合値。 */
+export type TodayVersion = Pick<GoalR11, 'id' | 'goalSettingsRevision' | 'answerRevision' | 'today'> & {
+  historyRevision: string;
+};
 export const PredictionR11 = Type.Object({ ...PredictionResultSchema.properties,
   config: Type.Object({ samples: Type.Number(), horizonDays: Type.Number(), seed: Type.Number() }, strict),
 }, strict);

@@ -33,7 +33,7 @@ function observe(session: SessionState) {
   if (owner !== continuity.owner || (session.error && !failed)) {
     invalidate(owner);
   } else if ((session.isPending || session.isRefetching) && !checking) {
-    // 正常確認でもqueryは破棄する。Reactが短い確認中の描画を省いても記録を残す。
+    // 正常確認でも取得の採用を止める。Reactが短い確認中の描画を省いても記録を残す。
     continuity = { ...continuity, queryGeneration: continuity.queryGeneration + 1 };
     listeners.forEach(listener => listener());
   }
