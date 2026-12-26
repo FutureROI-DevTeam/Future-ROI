@@ -21,6 +21,14 @@
 
 ## モデル・実験の索引
 
+#352の[未使用の学習者でのP80追試](../../experiments/variable-amount-forecast/external-p80.md)では、本人の前日の状態と学習分数を使うM1を本人iidと比較した。大学生127人の日誌では高変動・共通発行8人の期限内到達の差は0人。EdNet-KT1の独立した24万人では、高変動・共通発行20人のM1の期限内到達は8〜12人。早出し軽減の採用判定は保留。
+
+#352の[到達日を直接学ぶ比較](../../experiments/variable-amount-forecast/direct-arrival.md)では、過去の600分到達ペースから将来の分布を学んだ。実日誌の主評価で高変動者15人中8人のP80が早まり、別日誌の後期で早すぎた日数が平均0.56〜1.32日増えた。高変動者への標準P80としては不採用を推奨した。
+
+#352の[減速時の履歴切替](../../experiments/variable-amount-forecast/slowdown.md)は、最初の減速時に比較可能な59人で早すぎた日数を平均0.34〜0.42日減らした。遅すぎた日数と期限を出せない人が増え、標準P80への採用基準は満たさなかった。
+
+#352の[本人の過去成績から履歴の重みを学ぶ実験](../../experiments/variable-amount-forecast/pressure.md)では、後期の主評価42人のうち本人学習で期限を出せたのは30人、その日までに到達したのは17〜18人だった。本人学習は全履歴比で早出しを減らしたが、固定の半々を超える改善は確認できなかった。
+
 モデル族、同じ族の校正目的、数値計算方式、係数候補を区別する。この索引で照合できたのはM0/M1/M2・pooled logistic・CDF power・CDF質量/shape補正・共有theta semi-Markov・BOCPD・2状態Bernoulli HMMの9族。予測後の写像もこの数え方には含む。1,681はsemi-Markovの41×41係数点、1,001はpowerの係数点、4 M×2 seedは精度条件でありモデル数ではない。同じsemi-MarkovのNLL版とRPS版、JS/C++、Buffer修正を別モデルへ加算しない。窓長・不足時fallback・multi-Nも族数に加算しない。PMData EBは記録未確認で総数に含めない。匿名引継ぎの20工程と後述の研究/実装修復をまとめた索引であり、20をモデル数や独立試験数とは呼ばない。
 
 | 工程 | 何を調べた・作ったか | 結果・判断 | 根拠の入口 |
@@ -252,6 +260,7 @@ canonical親peakは **all-meter** 側。通常guard maxとの一般的一致保�
 | [question-prior-engine-candidate](../../experiments/question-prior-engine-candidate/README.md)、[question-prior-contract](../../experiments/question-prior-contract/README.md) | 現CIの独立数値オラクル・凍結fixtureを使うため保持 |
 | [api-mixed-load](../../experiments/api-mixed-load/README.md) | 実EngineとAPIの能動的な再測定に使うため保持 |
 | [session-milestone-oracle](../../experiments/session-milestone-oracle/README.md) | #248の有界1係数fitを直接確率の70桁Decimalで照合する。履歴や本試験群は生成しない |
+| [variable-amount-forecast](../../experiments/variable-amount-forecast/README.md) | #352。設定量・実量分布・曜日を学ぶ回帰を比較。[合成・活動日誌での追試](../../experiments/variable-amount-forecast/followup.md)、大学生の学習日誌での[80%到達日の補正](../../experiments/variable-amount-forecast/study-p80.md)と[本人の似た週を使う予測](../../experiments/variable-amount-forecast/personal-weeks.md)を収録。[設定量の計画と実績量到達を分けた評価](../../experiments/variable-amount-forecast/decision-comparison.md)では週抽出が高変動群の悪化基準を超え、外部Study 3は採点できず保留。 |
 | question-prior-proposal | [固定commitのtree](https://github.com/jogi-hack-2026-team/jogi-hack-2026/tree/77c71a5f248a4dce4ce9fb8af6619b41541be9d8/experiments/question-prior-proposal)へ。historical・reproduced・provenance・rawを一式で保持し、tracked 57件を作業ツリーから外す |
 | prediction-model-validation | [固定commitのtree](https://github.com/jogi-hack-2026-team/jogi-hack-2026/tree/77c71a5f248a4dce4ce9fb8af6619b41541be9d8/experiments/prediction-model-validation)へ。旧モデル比較・失敗と修正の根拠を一式で保持し、tracked 22件を作業ツリーから外す |
 | question-prior-ui-candidate、architecture-verification | 旧候補UI専用workflowに実行依存があるため今回保持。workflowと必要チェックの確認を含む整理を別途判断する |
